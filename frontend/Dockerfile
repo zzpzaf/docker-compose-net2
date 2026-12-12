@@ -1,17 +1,19 @@
 
 # Dockerfile
-# ---------------------------------------------------------------------------------------------
+# --------------------------------------------------------------------------------------------------------------
+# Version 0.0.4 - The procps (ps) utility has been adde to the installation list, necessary for pm2 - 250526
 # Version 0.0.3 frontend with nginx, node, and PM2 - 241117
-# ---------------------------------------------------------------------------------------------
+# --------------------------------------------------------------------------------------------------------------
 
 # Use Debian 12 (Bookworm) as the base image
 FROM arm64v8/debian:bookworm 
 
-# If you wish you can install some basic utiliies / packages
-# RUN apt-get update && \
-#     apt-get install -y sudo wget curl iputils-ping net-tools lsof software-properties-common unzip p7zip-full bzip2 mc git && \
-#     apt-get clean && \
-#     rm -rf /var/lib/apt/lists/*
+# If you wish you can install some basic utiliies / packages 
+# Then if everything is OK you can commend them out in production
+RUN apt-get update && \
+    apt-get install -y sudo procps wget curl iputils-ping net-tools lsof software-properties-common unzip p7zip-full bzip2 mc git && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 
 # Install Nginx and Node

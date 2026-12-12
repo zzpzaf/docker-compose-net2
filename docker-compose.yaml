@@ -1,6 +1,6 @@
 # docker-compose.yaml
 # -----------------------------------------
-# Version 0.0.2 - 241116
+# Version 0.0.3 - 241122
 # -----------------------------------------
 # initial run: docker-compose up 
 
@@ -9,7 +9,21 @@
 
 services:
 
+  cdn:
+    build:
+      context: ./cdn  # Directory with Dockerfile and cdn-nginx.conf   -------
+    container_name: net2-cdn
+    networks:
+      - net2  
+    volumes:
+      - ~/DOCKER_SHARE1/net2/cdn/content:/usr/share1/content  # Map local directory to container
+    working_dir: /usr/share1/content  # Set working directory to content root
+
+
   frontend:
+    depends_on:
+      - cdn
+      - backend
     # image: arm64v8/nginx:bookworm   # Docker hub image - however, we prefer to build it from a Dockerfile
     build:
       context: ./frontend  # Dockerfile should be in this folder

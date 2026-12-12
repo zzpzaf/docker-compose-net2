@@ -1,4 +1,23 @@
 
+// version 0.0.2 - 250525
+// -----------------------------------------------------------------------------------------------
+// The nterpreter node has been added to the running script 
+// The script from:
+//      script: "/usr/share1/nginx/wwwroot/server/server.mjs",
+// changed to:
+//       script: "/usr/share1/nginx/wwwroot/server/server.mjs",
+//        interpreter: "node", // Tells PM2 to use Node.js
+// 
+// This tells PM2 what runtime to use to launch your script.
+// By default, PM2 tries to infer whether it’s a JavaScript or TypeScript file, or maybe a binary.
+// interpreter: "node" explicitly tells PM2:  "Use Node.js to run this script."
+// This is especially important when you're running .mjs (ES Module) files, or when you're using .ts files and need to specify something like ts-node.
+// Note if you had run it vis bash, it should had been: 
+// pm2 start /usr/share1/nginx/wwwroot/server/server.mjs --interpreter node
+
+
+
+
 // version 0.0.1 - 241117
 // ------------------------------------------------------------------------------------------------
 // The pm2 configuration file tor starting the node (express) server 
@@ -8,12 +27,12 @@
 // and if it senses a newer file, it reruns automatically the service.
 // -------------------------------------------------------------------------------------------------
 
-
 module.exports = {
     apps: [
       {
         name: "node-server",
         script: "/usr/share1/nginx/wwwroot/server/server.mjs",
+//        interpreter: "node", 
         watch: ["/usr/share1/nginx/wwwroot/server/"],
         ignore_watch: ["node_modules", "logs"],
         watch_delay: 1000,
