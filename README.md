@@ -228,9 +228,17 @@ All services are part of a user-defined bridge network named `net2`. This allows
 This project is licensed under the MIT License.
 
 
-Read more at my related posts: 
 
+Read more at my related repos and/or posts: 
+---
+* **[docker-compose-net2](docker-compose-net2)**
+* **[angular20.0.0-SSR-SEO-SupportBlog2](https://github.com/zzpzaf/angular20.0.0-SSR-SEO-SupportBlog2)**
+* **[blogbackdemo4](https://github.com/zzpzaf/blogbackdemo4)**
+---
 * **[Medium](https://medium.com/@zzpzaf.se)**
 * **[DevXperiences](https://www.devxperiences.com/developers-posts/)** 
+
+
+---
 
 
