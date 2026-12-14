@@ -53,7 +53,10 @@ services:
     volumes:
       - ~/DOCKER_SHARE1/net2/backend:/usr/share1  # Map the backend folder to /usr/share1 in the container
     working_dir: /usr/share1  # Set the working directory to /usr/share1
-  
+    env_file:                 # 261214 - Secrets (e.g. SPRING_DATASOURCE_PASSWORD) from the git-ignored .env; see .env.example
+      - path: .env
+        required: true
+
   database:
     image: arm64v8/mariadb:11.5.2-ubi9      # Docker hub image - Mariadb Version (240915): 11.5.2-ubi9 
     container_name: net2-database-mariadb   
