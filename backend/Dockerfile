@@ -13,12 +13,9 @@ ENV PATH="${JAVA_HOME}/bin:${PATH}"
 # Install Supervisor
 RUN apt-get update && apt-get install -y supervisor && mkdir -p /var/log/supervisor
 
-# Copy the supervisor configuration file
-COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
-
-# Copy the script that monitors and runs the most recent jar and make it executable
-COPY run_jar.sh /usr/local/bin/run_jar.sh
-RUN chmod +x /usr/local/bin/run_jar.sh
+# Copy the supervisor program definition (supervisord runs java -jar /usr/share1/api/app.jar directly)
+# 261214 - run_jar.sh (newest-jar polling + pkill) has been retired; see blogapp.conf
+COPY blogapp.conf /etc/supervisor/conf.d/blogapp.conf
 
 # Expose port 8080 to other containers within the same Docker network (no host mapping)
 EXPOSE 8080  
@@ -27,4 +24,7 @@ EXPOSE 8080
 # CMD ["tail", "-f", "/dev/null"]
 
 # Set the entrypoint to Supervisor
-CMD ["/usr/bin/supervisord"]
+# 261214 - Use Debian's main config explicitly (-c): without it, supervisord picked up
+# /usr/share1/supervisord.conf from the working dir, which has no supervisorctl section.
+# -n keeps supervisord in the foreground (the container's main process).
+CMD ["/usr/bin/supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"]
