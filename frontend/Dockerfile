@@ -1,6 +1,8 @@
 
 # Dockerfile
 # --------------------------------------------------------------------------------------------------------------
+# Version 0.0.5 - Node 24 LTS (copied from the official node:24-bookworm-slim image) replaces Debian's
+#                 Node 18 (apt nodejs/npm, end-of-life). Same major version as the build (.nvmrc) - 261214
 # Version 0.0.4 - The procps (ps) utility has been adde to the installation list, necessary for pm2 - 250526
 # Version 0.0.3 frontend with nginx, node, and PM2 - 241117
 # --------------------------------------------------------------------------------------------------------------
@@ -16,10 +18,20 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 
-# Install Nginx and Node
-RUN apt-get -y update && apt-get -y install nginx nodejs npm && \
+# Install Nginx (Node is NOT installed from apt: Debian bookworm only has Node 18, which is end-of-life)
+RUN apt-get -y update && apt-get -y install nginx && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+# 261204
+# Install Node 24 LTS (with npm) from the official Node image (same Debian bookworm base, arm64).
+# Keep the major version equal to the build's Node (.nvmrc in the frontend repo).
+# Rebuild with --pull to get the latest 24.x: docker compose build --pull frontend
+COPY --from=node:24-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:24-bookworm-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && \
+    node -v && npm -v
 
 #Install globally the PM2 process manager 
 RUN npm install -g pm2 
