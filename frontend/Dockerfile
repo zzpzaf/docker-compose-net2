@@ -1,6 +1,9 @@
 
 # Dockerfile
 # --------------------------------------------------------------------------------------------------------------
+# Version 0.0.8 - The NGINX logs go to the container output (Docker log), not to files: access.log and
+#                 error.log are symbolic links to /dev/stdout and /dev/stderr. So Docker's log limit
+#                 (compose x-logging: 3 x 10 MB) applies to them too. Backlog B3 - 261215.
 # Version 0.0.7 - pm2 and the Node (SSR) server run as the non-root user `node` (uid 1000), see
 #                 start_frontend.sh. pm2's home and logs: /home/node/.pm2 (was /root/.pm2).
 #                 Architecture §6.11 - 261215. The debugging tools stay installed for now
@@ -34,6 +37,19 @@ RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin node
 RUN apt-get -y update && apt-get -y install nginx && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+# 261215 - Backlog B3: send the NGINX logs to the container output instead of files (v0.0.8).
+# Why: nothing limited the size of /var/log/nginx/access.log and error.log in the container
+# (Debian's logrotate config for nginx exists, but no logrotate or cron program runs here).
+# How: nginx.conf keeps writing to /var/log/nginx/access.log and error.log, but these names are now
+# symbolic links (names that point to another file) to /dev/stdout and /dev/stderr. The NGINX master
+# (root, started by start_frontend.sh) opens them at start-up, so the lines go to the same output
+# as `pm2 logs`: Docker stores them, `docker compose logs frontend` shows them, and the compose
+# x-logging limit (3 files x 10 MB) applies. The official nginx Docker image uses the same method.
+# Requests for existing files under /assets/ are still not logged (`access_log off` in my-default.conf);
+# a missing file is logged (one [error] line and one 404 line), because its 404 goes through error_page.
+RUN ln -sf /dev/stdout /var/log/nginx/access.log && \
+    ln -sf /dev/stderr /var/log/nginx/error.log
 
 # 261204
 # Install Node 24 LTS (with npm) from the official Node image (same Debian bookworm base, arm64).
