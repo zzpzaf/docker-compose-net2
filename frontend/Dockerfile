@@ -1,6 +1,10 @@
 
 # Dockerfile
 # --------------------------------------------------------------------------------------------------------------
+# Version 0.0.7 - pm2 and the Node (SSR) server run as the non-root user `node` (uid 1000), see
+#                 start_frontend.sh. pm2's home and logs: /home/node/.pm2 (was /root/.pm2).
+#                 Architecture §6.11 - 261215. The debugging tools stay installed for now
+#                 (removing them is backlog B7).
 # Version 0.0.6 - pm2-logrotate: the pm2 log files are rotated (max 10 MB, 5 compressed copies). Logging
 #                 step 2 - architecture risk §6.7 - 261215
 # Version 0.0.5 - Node 24 LTS (copied from the official node:24-bookworm-slim image) replaces Debian's
@@ -12,12 +16,18 @@
 # Use Debian 12 (Bookworm) as the base image
 FROM arm64v8/debian:bookworm 
 
-# If you wish you can install some basic utiliies / packages 
+# Initial: If you wish you can install some basic utiliies / packages 
 # Then if everything is OK you can commend them out in production
+# 261215 - Kept on purpose for work inside the container. Backlog B7: remove them from the runtime
+# image later (only procps, used by pm2, and curl are needed to run the site).
 RUN apt-get update && \
     apt-get install -y sudo procps wget curl iputils-ping net-tools lsof software-properties-common unzip p7zip-full bzip2 mc git && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+# 261215 - The non-root user that runs pm2 and the Node (SSR) server (v0.0.7).
+# A home folder for pm2 (/home/node/.pm2), no password, not in the sudo group, no login shell.
+RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin node
 
 
 # Install Nginx (Node is NOT installed from apt: Debian bookworm only has Node 18, which is end-of-life)
@@ -38,17 +48,26 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 #Install globally the PM2 process manager 
 RUN npm install -g pm2 
 
-# 261215 - Log rotation for the pm2 log files (/root/.pm2/logs/node-server-*.log).
+# 261215 - The next step runs as `node`, so pm2-logrotate and its settings are stored in
+# /home/node/.pm2 (the pm2 home of the user that runs pm2). USER root is set again after it.
+USER node
+
+# 261215 - Log rotation for the pm2 log files (/home/node/.pm2/logs/node-server-*.log; v0.0.6: /root/.pm2).
 # Logging step 2 - architecture risk §6.7 (docs/frontend/logging-design.md, section 12).
 # pm2-logrotate is a pm2 module: when a log file reaches max_size, it renames and compresses it,
-# and keeps only the newest `retain` copies. The settings are stored in /root/.pm2/ inside the
-# image, so every new container has them. `pm2 install` starts the pm2 daemon during the build;
-# `pm2 kill` stops it again, so the build finishes cleanly.
+# and keeps only the newest `retain` copies. The settings are stored in the pm2 home inside the
+# image (/home/node/.pm2/ since v0.0.7; was /root/.pm2/), so every new container has them.
+# `pm2 install` starts the pm2 daemon during the build; `pm2 kill` stops it again, so the build
+# finishes cleanly.
 RUN pm2 install pm2-logrotate && \
     pm2 set pm2-logrotate:max_size 10M && \
     pm2 set pm2-logrotate:retain 5 && \
     pm2 set pm2-logrotate:compress true && \
     pm2 kill
+
+# 261215 - Back to root: start_frontend.sh starts the NGINX master as root (it needs root to open
+# port 80; its worker processes run as www-data), and then pm2 as `node` with runuser.
+USER root
 
 # Copy the configuration for the default server for the NGINX
 COPY ./my-default.conf /etc/nginx/sites-available/default
@@ -56,6 +75,7 @@ COPY ./my-default.conf /etc/nginx/sites-available/default
 # EXPOSE 80
 
 # *** Add a non-root user ***
+# 261215 - Replaced by the user `node` above (v0.0.7): no password and no sudo group.
 # Do NOT create a user home directory and put the user inside the SUDO group 
 # RUN useradd -M -p "$(openssl passwd -6 passw01)" debanos && usermod -aG sudo debanos	
 # or
