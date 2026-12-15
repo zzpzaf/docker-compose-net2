@@ -1,5 +1,6 @@
 # docker-compose.yaml
 # -----------------------------------------
+# Version 0.0.4 - 261215 - The same Docker log limit for every service (x-logging, see below)
 # Version 0.0.3 - 241122
 # -----------------------------------------
 # initial run: docker-compose up 
@@ -7,12 +8,24 @@
 
 # ### version: '3'  ## It is not needed for docker-compose versions above 1.27.0
 
+# 261215 - Logging step 2 - architecture risk §6.7 (docs/frontend/logging-design.md, section 12).
+# The same Docker log limit for every service: at most 3 files of 10 MB per container (compressed).
+# Docker Desktop's default driver (`local`) already has a limit, but a Linux server's default
+# (`json-file`) has none; this block makes the limit part of the project.
+# `&default-logging` defines the block once (a YAML anchor); `*default-logging` reuses it.
+x-logging: &default-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   cdn:
     build:
       context: ./cdn  # Directory with Dockerfile and cdn-nginx.conf   -------
     container_name: net2-cdn
+    logging: *default-logging
     networks:
       - net2  
     volumes:
@@ -29,6 +42,7 @@ services:
       context: ./frontend  # Dockerfile should be in this folder
       dockerfile: Dockerfile
     container_name: net2-frontend-nginx-node   # Nginx version(240915) 1.22.1
+    logging: *default-logging
     ports:
       - "8001:80"  # Port 8001 on host is mapped to port 80 in the container
     networks:
@@ -46,6 +60,7 @@ services:
       context: ./backend  # Dockerfile should be in this folder
       dockerfile: Dockerfile
     container_name: net2-backend-api      # Java Version: 17
+    logging: *default-logging
     # expose:     # We can expose the port here, however, we prefer to expose it from the Dockerfile
     #   - "8080"
     networks:
@@ -60,6 +75,7 @@ services:
   database:
     image: arm64v8/mariadb:11.5.2-ubi9      # Docker hub image - Mariadb Version (240915): 11.5.2-ubi9 
     container_name: net2-database-mariadb   
+    logging: *default-logging
     environment:                            # Env variables for auto-upgrade from 10 to 11 if we want to use the older version schemas see more at: https://github.com/docker-library/docs/issues/2164 and  https://docs.photoprism.app/getting-started/troubleshooting/mariadb/#auto-upgrade 
       MARIADB_AUTO_UPGRADE: "1"
       MARIADB_INITDB_SKIP_TZINFO: "1"

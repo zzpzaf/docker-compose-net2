@@ -1,6 +1,8 @@
 
 # Dockerfile
 # --------------------------------------------------------------------------------------------------------------
+# Version 0.0.6 - pm2-logrotate: the pm2 log files are rotated (max 10 MB, 5 compressed copies). Logging
+#                 step 2 - architecture risk §6.7 - 261215
 # Version 0.0.5 - Node 24 LTS (copied from the official node:24-bookworm-slim image) replaces Debian's
 #                 Node 18 (apt nodejs/npm, end-of-life). Same major version as the build (.nvmrc) - 261214
 # Version 0.0.4 - The procps (ps) utility has been adde to the installation list, necessary for pm2 - 250526
@@ -35,6 +37,18 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 
 #Install globally the PM2 process manager 
 RUN npm install -g pm2 
+
+# 261215 - Log rotation for the pm2 log files (/root/.pm2/logs/node-server-*.log).
+# Logging step 2 - architecture risk §6.7 (docs/frontend/logging-design.md, section 12).
+# pm2-logrotate is a pm2 module: when a log file reaches max_size, it renames and compresses it,
+# and keeps only the newest `retain` copies. The settings are stored in /root/.pm2/ inside the
+# image, so every new container has them. `pm2 install` starts the pm2 daemon during the build;
+# `pm2 kill` stops it again, so the build finishes cleanly.
+RUN pm2 install pm2-logrotate && \
+    pm2 set pm2-logrotate:max_size 10M && \
+    pm2 set pm2-logrotate:retain 5 && \
+    pm2 set pm2-logrotate:compress true && \
+    pm2 kill
 
 # Copy the configuration for the default server for the NGINX
 COPY ./my-default.conf /etc/nginx/sites-available/default
