@@ -1,5 +1,6 @@
 # docker-compose.yaml
 # -----------------------------------------
+# Version 0.0.5 - 261217 - Healthchecks for every service; depends_on waits until a service is healthy
 # Version 0.0.4 - 261215 - The same Docker log limit for every service (x-logging, see below)
 # Version 0.0.3 - 241122
 # -----------------------------------------
@@ -19,6 +20,16 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# 261217 - The times of every healthcheck (architecture §6.11 "No healthchecks"). A healthcheck is a
+# command that Docker runs inside the container every `interval`; after `retries` failures in a row
+# the container is "unhealthy" (`docker compose ps` shows it). During `start_period` failures do not
+# count (the backend needs some seconds to start Java). `<<: *healthcheck-times` copies these keys.
+x-healthcheck-times: &healthcheck-times
+  interval: 30s
+  timeout: 10s
+  retries: 3
+  start_period: 60s
+
 services:
 
   cdn:
@@ -31,12 +42,20 @@ services:
     volumes:
       - ~/DOCKER_SHARE1/net2/cdn/content:/usr/share1/content  # Map local directory to container
     working_dir: /usr/share1/content  # Set working directory to content root
+    # 261217 - NGINX answers an HTTP request. The image has no curl or wget, so bash sends the
+    # request itself through /dev/tcp (a bash feature that opens a network connection).
+    healthcheck:
+      <<: *healthcheck-times
+      test: ["CMD", "bash", "-c", 'exec 3<>/dev/tcp/localhost/80 && printf "HEAD / HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3 && head -1 <&3 | grep -q "^HTTP/"']
 
 
   frontend:
+    # 261217 - Start only when cdn and backend are healthy (before: only when they were started).
     depends_on:
-      - cdn
-      - backend
+      cdn:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
     # image: arm64v8/nginx:bookworm   # Docker hub image - however, we prefer to build it from a Dockerfile
     build:
       context: ./frontend  # Dockerfile should be in this folder
@@ -52,9 +71,19 @@ services:
     working_dir: /usr/share1  # Set the working directory to /usr/share1
     environment:
       NODE_ENV: production  # Set Node.js environment to production
+    # 261217 - A page through NGINX (port 80), so NGINX, Node (SSR) and the API are checked together.
+    # Never check port 4000 (Node directly): SSR builds its API URLs from the Host header, so with
+    # Host localhost:4000 it calls itself in an endless loop (architecture v15 §6.11).
+    healthcheck:
+      <<: *healthcheck-times
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost/"]
 
 
   backend:
+    # 261217 - Start only when the database is healthy (before: no dependency at all).
+    depends_on:
+      database:
+        condition: service_healthy
     # image: arm64v8/debian:bookworm  # Docker hub image - however, we prefer to build it from a Dockerfile
     build:
       context: ./backend  # Dockerfile should be in this folder
@@ -71,6 +100,11 @@ services:
     env_file:                 # 261214 - Secrets (e.g. SPRING_DATASOURCE_PASSWORD) from the git-ignored .env; see .env.example
       - path: .env
         required: true
+    # 261217 - The API answers GET /blogapi/contenttypes with 200 (this also needs the database).
+    # The image has no curl, so bash sends the request through /dev/tcp.
+    healthcheck:
+      <<: *healthcheck-times
+      test: ["CMD", "bash", "-c", 'exec 3<>/dev/tcp/localhost/8080 && printf "GET /blogapi/contenttypes HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3 && head -1 <&3 | grep -q " 200"']
 
   database:
     image: arm64v8/mariadb:11.5.2-ubi9      # Docker hub image - Mariadb Version (240915): 11.5.2-ubi9 
@@ -87,6 +121,10 @@ services:
       - ~/DOCKER_SHARE1/net2/database:/usr/share1  # Map the database folder to /usr/share1 in the container
       - ~/DOCKER_SHARE1/net2/database/data/mysql:/var/lib/mysql # Map the old container data-folder to the 'standard' folder /var/lib/mysql in the container
     working_dir: /usr/share1  # Set the working directory to /usr/share1
+    # 261217 - The image's own check script: the server accepts connections and InnoDB is ready.
+    healthcheck:
+      <<: *healthcheck-times
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
 
 networks:
   net2:
