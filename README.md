@@ -121,8 +121,8 @@ deployment documentation under `docs/` are local or ignored where specified in `
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/your-username/your-repo-name.git
-cd your-repo-name
+git clone https://github.com/zzpzaf/docker-compose-net2.git
+cd docker-compose-net2
 ```
 
 
