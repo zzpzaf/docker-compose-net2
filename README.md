@@ -98,6 +98,7 @@ container names (for example `net2-backend-api`).
 net2/
 ├── docker-compose.yaml        the 4 services, the network, healthchecks, log limits
 ├── .env.example               template for .env (the database password; .env is git-ignored)
+├── .gitignore                keeps the secrets, the data and the deployed builds out of git
 ├── README.md
 ├── containers-net2.svg        the diagram in this README (older pictures: containers-mine3/4.png)
 ├── frontend/
@@ -130,7 +131,8 @@ Git-ignored as well: `.env`, `sec/`, `docs/` and log files.
   (Compose 2.24 or newer).
 - An **ARM64** computer (for example a Mac with Apple Silicon). The images are `arm64v8/…`; on an
   x86 computer, change them (for example `debian:bookworm`, `mariadb:11.5.2-ubi9`).
-- To deploy the code: the frontend and backend repositories (see their README files).
+- To deploy the code: the frontend and backend repositories, with Node.js 24 + the Angular CLI
+  and Java 17 (see their README files).
 
 ---
 
@@ -150,34 +152,119 @@ git clone https://github.com/zzpzaf/docker-compose-net2.git ~/DOCKER_SHARE1/net2
 cd ~/DOCKER_SHARE1/net2
 ```
 
-### 2. Create the `.env` file
+### 2. Create the `.env` file and the folders
 
 ```bash
 cp .env.example .env
 ```
 
-Then set `SPRING_DATASOURCE_PASSWORD` in `.env` to the password of the database user `user1`.
-The backend gets it through `env_file` (`required: true`: the stack does not start without
-`.env`). Never put the password into git.
+Then set `SPRING_DATASOURCE_PASSWORD` in `.env` to the password of the database user `user1`
+(for a new database: choose one; letters and digits only, because Compose reads a `$` as the
+start of a variable). The backend gets it through `env_file` (`required: true`: the stack does
+not start without `.env`). Never put the password into git.
 
-### 3. Build and start
+The data and jar folders are git-ignored, so a new clone does not have them:
+
+```bash
+mkdir -p database/data/mysql backend/api
+```
+
+### 3. Create the database (only for a new, empty data folder)
+
+`docker-compose.yaml` expects a database that already exists. With an empty
+`database/data/mysql/`, the `database` container stops with
+`Database is uninitialized and password option is not specified`. So create the database once
+with a temporary container.
+
+Create the file `db-init.env` (git-ignored) with these 4 lines:
+
+```text
+MARIADB_ROOT_PASSWORD=<a password for root>
+MARIADB_DATABASE=testblog2
+MARIADB_USER=user1
+MARIADB_PASSWORD=<the same password as in .env>
+```
+
+```bash
+docker run -d --name db-init --env-file db-init.env -v ~/DOCKER_SHARE1/net2/database/data/mysql:/var/lib/mysql arm64v8/mariadb:11.5.2-ubi9
+```
+
+```bash
+docker logs -f db-init
+```
+
+When `ready for connections` appears for the second time (about 10 seconds), press Ctrl+C and
+remove the container and the file:
+
+```bash
+docker stop db-init && docker rm db-init && rm db-init.env
+```
+
+### 4. Create the tables (only for a new database)
+
+`schema.sql` is in the [backend repository](https://github.com/zzpzaf/blogbackdemo4)
+(`src/main/resources/scripts/`). **It drops the tables first: never run it on a database with
+posts.** The statement separator of the file is `@`. The 3 content types are needed too: without
+them the backend healthcheck gets a 404, and the frontend does not start. Change the first line if
+the backend repository is in another folder:
+
+```bash
+SCRIPTS=~/blogbackdemo4/src/main/resources/scripts
+{
+  echo 'DELIMITER @'
+  cat "$SCRIPTS/schema.sql"
+  echo
+  echo 'DELIMITER ;'
+  echo "INSERT INTO content_types (cont_type_identifier) VALUES ('plain'), ('mark'), ('html');"
+} > database/first-setup.sql
+```
+
+```bash
+docker compose up -d --wait database
+```
+
+```bash
+docker compose exec database mariadb -u user1 -p testblog2 -e "source first-setup.sql"
+```
+
+```bash
+rm database/first-setup.sql
+```
+
+If you have a backup of the blog database, load the backup instead of these files.
+
+### 5. Start the backend and deploy the jar
+
+```bash
+docker compose up -d --build backend
+```
+
+Then run `./build-and-deploy.sh` in the backend repository. The first time it may print
+`blogapp: ERROR (not running)` (there was no Java process to stop); it must end with `RUNNING`.
+
+### 6. Start everything and deploy the frontend
 
 ```bash
 docker compose up -d --build
 ```
 
-The containers start in the order of their healthchecks. Check them:
+Then run `./build-and-deploy.sh` in the frontend repository (after `nvm install` and
+`npm install`). The first time it stops with `Process or Namespace node-server not found`: pm2 had
+no build to run when the container started. The build is in its place now, so restart the
+container once:
+
+```bash
+docker compose restart frontend
+```
+
+### 7. Check
 
 ```bash
 docker compose ps
 ```
 
-All four should say `(healthy)` after about a minute.
-
-### 4. Deploy the application code
-
-A new stack has no Angular build and no jar yet. Deploy them from their repositories (next
-section). Then open **http://localhost:8001**.
+All four should say `(healthy)` after about a minute. Then open **http://localhost:8001**. The blog
+is empty: the first post needs at least one row in `categories` and one in `users`.
 
 ---
 

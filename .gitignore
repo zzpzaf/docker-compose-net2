@@ -1,0 +1,29 @@
+# 261222 - This file is in the repo now (before, it ignored itself, so a new clone had no
+#          .gitignore and git could commit the .env file with the database password).
+.DS_Store
+
+### Frontend (deployed Angular builds + backups) ###
+/frontend/nginx/wwwroot*/
+/frontend/older/
+
+frontend/older
+
+### Backend (deployed jar, runtime files) ###
+/backend/api
+/backend/older
+/backend/*.log
+/backend/*.pid
+
+### Database ###
+/database/data
+
+
+### Secrets & logs ###
+.env
+*.env
+*.log
+/sec
+/docs
+
+### VS Code ###
+.vscode/
